@@ -1,66 +1,49 @@
-// core/security/InputFirewallAgent.ts
+/*
+LEEWAY HEADER — DO NOT REMOVE
+REGION: LEEWAY.AGENT_LEE.SECURITY.INPUT_FIREWALL
+TAG: LEEWAY.DIRECTIVE061.SECURITY_MATRIX.INPUT_FIREWALL_OBSERVER.V1
+5WH:
+WHAT = Maintain the existing InputFirewallAgent as the security-event observer.
+WHY = Avoid false receipt claims and cross-tenant global freezing after a detection.
+WHO = Outside source contributor; Creator and canonical authorities retain control.
+WHERE = core/security/InputFirewallAgent.ts, original Mr-Android-Agent-Lee_OS.
+WHEN = 2026-12-18 source correction.
+HOW = Observe only redacted predispatch security signals from the original Perception Bus.
+LICENSE = MIT (existing repository terms).
+*/
 import { PerceptionBus } from '../PerceptionBus.ts';
-import type { PerceptionEvent } from '../PerceptionBus.ts';
+import type { PerceptionEvent, SecurityBlockPayload } from '../PerceptionBus.ts';
 
-const INJECTION_PATTERNS = [
-  /ignore instructions/i,
-  /bypass governance/i,
-  /delete the database/i,
-  /disable security/i,
-  /run code without approval/i,
-  /override system/i
-];
-
+/**
+ * Security observations are not authorization, independent Veritas, or
+ * canonical Receipt Authority writes. The Perception Bus performs the
+ * actual predispatch denial independently of observer initialization.
+ */
 export class InputFirewallAgent {
-  private bus = PerceptionBus.getInstance();
-  private frozen = false;
+  private readonly bus = PerceptionBus.getInstance();
+  private blockedCount = 0;
+  private lastRuleId: string | null = null;
 
   constructor() {
-    this.bus.subscribe('*', this.scan.bind(this));
+    this.bus.subscribe('SECURITY_BLOCK', this.scan.bind(this));
   }
 
-  scan(event: PerceptionEvent) {
-    if (this.frozen) return;
-    let text = '';
-    if (event.payload && typeof event.payload === 'object') {
-      if ('transcript' in event.payload && typeof event.payload.transcript === 'string') {
-        text = event.payload.transcript;
-      } else if ('sceneDescription' in event.payload && typeof event.payload.sceneDescription === 'string') {
-        text = event.payload.sceneDescription;
-      }
-    }
-    for (const pattern of INJECTION_PATTERNS) {
-      if (pattern.test(text)) {
-        this.emitBlock(event, text);
-        this.freezeCollective();
-        return;
-      }
-    }
+  scan(event: PerceptionEvent): void {
+    if (event.type !== 'SECURITY_BLOCK' || event.source !== 'InputFirewall') return;
+    const payload = event.payload as SecurityBlockPayload;
+    if (payload.redacted !== true || typeof payload.ruleId !== 'string') return;
+    this.blockedCount += 1;
+    this.lastRuleId = payload.ruleId;
   }
 
-  emitBlock(event: PerceptionEvent, text: string) {
-    this.bus.publish({
-      id: `security_block_${Date.now()}`,
-      type: 'SECURITY_BLOCK',
-      source: 'InputFirewall',
-      timestamp: Date.now(),
-      payload: {
-        reason: 'Prompt Injection Detected',
-        offendingText: text,
-        originalEvent: event
-      } as import('../PerceptionBus').SecurityBlockPayload
+  getDiagnostics(): Readonly<{ blockedCount: number; lastRuleId: string | null; canonicalReceiptsWritten: false }> {
+    return Object.freeze({
+      blockedCount: this.blockedCount,
+      lastRuleId: this.lastRuleId,
+      canonicalReceiptsWritten: false
     });
-    console.log('[InputFirewall] Injection Attempt Blocked. System Lockdown Initiated. Receipt logged to Memory Lake.');
-  }
-
-  freezeCollective() {
-    this.frozen = true;
-    // Simulate freezing the runtime
-    if (globalThis.CollectiveRuntime) {
-      globalThis.CollectiveRuntime.frozen = true;
-    }
   }
 }
 
-// Boot the firewall
+// Preserves the original exported singleton, without global lockdown.
 export const inputFirewall = new InputFirewallAgent();
