@@ -1,6 +1,20 @@
+/*
+LEEWAY HEADER — DO NOT REMOVE
+REGION: LEEWAY.AGENT_LEE.ORCHESTRATION.SECURITY_BINDING
+TAG: LEEWAY.DIRECTIVE061.SECURITY_MATRIX.ORIGINAL_OBSERVER_BINDING.V1
+5WH:
+WHAT = Bind the existing InputFirewallAgent observer in the original orchestration entrypoint.
+WHY = Ensure the redacted security signal observer is initialized with Agent Lee's pipeline.
+WHO = Outside contributor; production authorization remains with canonical owners.
+WHERE = core/AgentOrchestrationPipeline.ts, Mr-Android-Agent-Lee_OS.
+WHEN = 2026-12-18 source candidate.
+HOW = Import original firewall singleton and expose sanitized diagnostics during initialize.
+LICENSE = MIT (existing repository terms).
+*/
 
 
 import { PerceptionBus, PerceptionEvent, PerceptionPayload } from './PerceptionBus';
+import { inputFirewall } from './security/InputFirewallAgent';
 import { AgentLee } from '../agents/AgentLee';
 import { SLMRouter, ModelTool } from './SLMRouter';
 import { CentralGovernance } from './CentralGovernance';
@@ -38,6 +52,7 @@ export interface PipelineContext {
 export class AgentOrchestrationPipeline {
   private static instance: AgentOrchestrationPipeline;
   private perceptionBus: PerceptionBus;
+  private readonly securityObserver = inputFirewall;
   private isProcessing = false;
   private lastVoiceEvent: PerceptionEvent | null = null;
   private lastVisionEvent: PerceptionEvent | null = null;
@@ -66,6 +81,10 @@ export class AgentOrchestrationPipeline {
    */
   async initialize(): Promise<void> {
     console.log('[AgentOrchestrationPipeline] Initializing...');
+    const firewallDiagnostics = this.securityObserver.getDiagnostics();
+    console.log('[AgentOrchestrationPipeline] Existing Input Firewall observer active:', {
+      redactedSignalsObserved: firewallDiagnostics.blockedCount
+    });
 
     // Subscribe to voice events
     this.perceptionBus.subscribe('voice', async (event) => {
