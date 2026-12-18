@@ -1,3 +1,18 @@
+/*
+LEEWAY HEADER — DO NOT REMOVE
+REGION: LEEWAY.AGENT_LEE.PERCEPTION.SECURITY_BOUNDARY
+TAG: LEEWAY.DIRECTIVE061.SECURITY_MATRIX.PREDISPATCH_GATE.V1
+5WH:
+WHAT = Invoke original Input Firewall classification before perception dispatch.
+WHY = Prevent malicious text from reaching Agent Lee subscribers while preserving evidence privacy.
+WHO = Outside support contributor; release approval belongs to original owners.
+WHERE = core/PerceptionBus.ts in Mr-Android-Agent-Lee_OS.
+WHEN = 2026-12-18 source review candidate.
+HOW = Deterministic synchronous gate and redacted, non-authoritative security observations.
+LICENSE = MIT (existing repository terms).
+*/
+import { inspectUntrustedPerception } from './security/DefensiveInputClassifier.ts';
+
 /**
  * PERCEPTION BUS
  * ===============
@@ -42,8 +57,9 @@ export interface StudioWorkflowPayload {
 
 export interface SecurityBlockPayload {
   reason: string;
-  offendingText: string;
-  originalEvent: PerceptionEvent;
+  ruleId: string;
+  sourceEventId: string | null;
+  redacted: true;
 }
 
 export interface VoicePayload {
@@ -132,7 +148,7 @@ export class PerceptionBus {
    * Initialize subscriber lists for all event types
    */
   private initializeEventTypes(): void {
-    ['voice', 'vision', 'hybrid'].forEach(type => {
+    ['voice', 'vision', 'hybrid', 'SECURITY_BLOCK'].forEach(type => {
       this.subscribers.set(type, []);
     });
     this.subscribers.set('*', []); // Wildcard subscribers
@@ -155,6 +171,32 @@ export class PerceptionBus {
     if (!event.source) throw new Error('Event must have source');
     if (!event.payload) throw new Error('Event must have payload');
 
+    // Untrusted callers may never forge a Security Matrix observation.
+    if (event.type === 'SECURITY_BLOCK') throw new Error('SECURITY_SIGNAL_PUBLISH_FORBIDDEN');
+
+    // The original Perception Bus is the synchronous ingress boundary;
+    // a subscriber-only detector would run too late to prevent execution.
+    const verdict = inspectUntrustedPerception(event);
+    if (verdict.blocked) {
+      const sourceEventId = /^[a-zA-Z0-9_.:-]{1,120}$/.test(event.id) ? event.id : null;
+      this.recordAndNotify({
+        id: this.generateEventId(),
+        type: 'SECURITY_BLOCK',
+        source: 'InputFirewall',
+        timestamp: Date.now(),
+        payload: {
+          reason: 'Untrusted perception denied by input firewall',
+          ruleId: verdict.ruleId,
+          sourceEventId,
+          redacted: true
+        }
+      });
+      return;
+    }
+    this.recordAndNotify(event);
+  }
+
+  private recordAndNotify(event: PerceptionEvent): void {
     // Add latency marker
     if (!event.latency) event.latency = {};
     event.latency.published = Date.now();
@@ -184,7 +226,7 @@ export class PerceptionBus {
    *   PerceptionBus.getInstance().subscribe('*', async (event) => { ... })
    */
   subscribe(
-    eventType: 'voice' | 'vision' | 'hybrid' | '*',
+    eventType: 'voice' | 'vision' | 'hybrid' | 'SECURITY_BLOCK' | '*',
     subscriber: PerceptionSubscriber
   ): { unsubscribe: () => void } {
     const subs = this.subscribers.get(eventType) || [];
