@@ -1,0 +1,30 @@
+# LEEWAY HEADER — DO NOT REMOVE
+# REGION: LEEWAY.AGENT_LEE.SECURITY.CI
+# TAG: LEEWAY.DIRECTIVE061.SECURITY_MATRIX.NEGATIVE_CI.V1
+# 5WH:
+# WHAT = Run original OS firewall predispatch regression tests.
+# WHY = Prevent false claims of security integration without exercised denials.
+# WHO = Outside contributor; CI is not independent Veritas.
+# WHERE = .github/workflows/defensive-input-gate.yml.
+# WHEN = 2026-12-18.
+# HOW = Node 24 native TypeScript stripping, no secrets or external security tools.
+# LICENSE = MIT (existing repository terms).
+name: Defensive Security Matrix Input Gate
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  defensive-input:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Original Perception Bus and firewall negative tests
+        run: node --experimental-strip-types --test core/security/DefensiveInputClassifier.test.mjs
